@@ -1,0 +1,292 @@
+﻿<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>1次元運動シミュレーション（時間依存加速度）</title>
+<style>
+  body { font-family: sans-serif; }
+  canvas { border: 1px solid #333; margin: 10px 0; }
+
+  /* 左右レイアウト */
+  #layout {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+  }
+
+  #left {
+    flex: 1;
+  }
+
+  #right {
+    width: 320px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  #controls label { margin-right: 15px; }
+</style>
+</head>
+<body>
+
+<h1>1次元運動シミュレーション（a = a(t, x, v)）</h1>
+
+<div id="controls">
+  <label>質量 m [kg]:
+    <input type="number" id="mass" value="1" step="0.1">
+  </label>
+
+  <label>初速度 v? [m/s]:
+    <input type="number" id="v0" value="0" step="0.1">
+  </label>
+
+  <label>シミュレーション時間 T [s]:
+    <input type="number" id="T" value="10" step="1">
+  </label>
+
+  <br><br>
+
+  <label>加速度 a(t, x, v) = 
+    <input type="text" id="accFunc" size="30" value="-2*x - 0.3*v">
+  </label>
+
+  <button id="startBtn">スタート</button>
+</div>
+
+<!-- ★ 左右レイアウト開始 -->
+<div id="layout">
+
+  <!-- 左：小球の運動 -->
+  <div id="left">
+    <h3>小球の1次元運動</h3>
+    <canvas id="motionCanvas" width="600" height="120"></canvas>
+  </div>
+
+  <!-- 右：3つのグラフ -->
+<div id="right">
+    <canvas id="xCanvas" width="300" height="150"></canvas>
+    <canvas id="vCanvas" width="300" height="150"></canvas>
+    <canvas id="aCanvas" width="300" height="150"></canvas>
+</div>
+
+
+</div>
+<!-- ★ 左右レイアウト終了 -->
+
+<script>
+const motionCanvas = document.getElementById('motionCanvas');
+const mctx = motionCanvas.getContext('2d');
+
+const xCanvas = document.getElementById('xCanvas');
+const xctx = xCanvas.getContext('2d');
+
+const vCanvas = document.getElementById('vCanvas');
+const vctx = vCanvas.getContext('2d');
+
+const aCanvas = document.getElementById('aCanvas');
+const actx = aCanvas.getContext('2d');
+
+document.getElementById('startBtn').onclick = () => {
+  simulate();
+};
+
+/* ★ グリッド描画 */
+function drawGrid(ctx, canvas, spacing = 20) {
+  const w = canvas.width;
+  const h = canvas.height;
+
+  ctx.strokeStyle = "#ddd";
+  ctx.lineWidth = 1;
+
+  for (let x = 0; x < w; x += spacing) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+
+  for (let y = 0; y < h; y += spacing) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+}
+
+/* ★ 小球の運動描画 */
+function drawMotion(x) {
+  mctx.clearRect(0, 0, motionCanvas.width, motionCanvas.height);
+
+  drawGrid(mctx, motionCanvas, 25);
+
+  const scale = 20;
+  const centerY = motionCanvas.height / 2;
+  const originX = 50;
+
+  mctx.strokeStyle = "#000";
+  mctx.beginPath();
+  mctx.moveTo(0, centerY);
+  mctx.lineTo(motionCanvas.width, centerY);
+  mctx.stroke();
+
+  const px = originX + x * scale;
+  mctx.fillStyle = "red";
+  mctx.beginPath();
+  mctx.arc(px, centerY, 8, 0, Math.PI * 2);
+  mctx.fill();
+}
+
+/* ★ シミュレーション本体 */
+function simulate() {
+  const m = parseFloat(document.getElementById('mass').value);
+  const v0 = parseFloat(document.getElementById('v0').value);
+  const T = parseFloat(document.getElementById('T').value);
+  const accFuncText = document.getElementById('accFunc').value;
+
+  let aFunc;
+  try {
+    aFunc = new Function("t", "x", "v", "return " + accFuncText + ";");
+    aFunc(0, 0, 0);
+  } catch (e) {
+    alert("加速度関数 a(t, x, v) が正しくありません");
+    return;
+  }
+
+  let t = 0;
+  let x = 0;
+  let v = v0;
+  const dt = 0.02;
+
+  const tData = [], xData = [], vData = [], aData = [];
+
+  function step() {
+    const a = aFunc(t, x, v);
+
+    tData.push(t);
+    xData.push(x);
+    vData.push(v);
+    aData.push(a);
+
+    drawMotion(x);
+    drawGraph(xctx, xCanvas, tData, xData, "blue", "x(t)", T, true, false);
+    drawGraph(vctx, vCanvas, tData, vData, "green", "v(t)", T, false, false);
+   drawGraph(actx, aCanvas, tData, aData, "red", "a(t)", T, false, true);
+
+
+    v += a * dt;
+    x += v * dt;
+    t += dt;
+
+    if (t <= T) requestAnimationFrame(step);
+  }
+
+  step();
+}
+
+/* ★ 時間軸共有版グラフ描画 */
+function drawGraph(ctx, canvas, tData, yData, color, label, T, isTop, isBottom) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const left = 60, right = 10, top = 10, bottom = 20;
+  const plotW = w - left - right;
+  const plotH = h - top - bottom;
+
+  const tMin = 0;
+  const tMax = T;
+
+  const yMax = Math.max(...yData, 0.1);
+  const yMin = Math.min(...yData, -0.1);
+
+  function tToX(t) {
+    return left + (t - tMin) / (tMax - tMin) * plotW;
+  }
+  function yToY(y) {
+    return top + (yMax - y) / (yMax - yMin) * plotH;
+  }
+
+  /* 背景グリッド */
+  ctx.strokeStyle = "#eee";
+  ctx.lineWidth = 1;
+
+  for (let i = 0; i <= 10; i++) {
+    const x = left + (plotW / 10) * i;
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, top + plotH);
+    ctx.stroke();
+  }
+
+  for (let i = 0; i <= 6; i++) {
+    const y = top + (plotH / 6) * i;
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(left + plotW, y);
+    ctx.stroke();
+  }
+
+  /* 0ライン（黒） */
+  if (yMin < 0 && yMax > 0) {
+    const y0 = yToY(0);
+    ctx.strokeStyle = "#000";   // ★ 黒
+    ctx.lineWidth = 1;          // ★ 通常太さ
+    ctx.beginPath();
+    ctx.moveTo(left, y0);
+    ctx.lineTo(left + plotW, y0);
+    ctx.stroke();
+  }
+
+  /* 連結枠線 */
+  ctx.strokeStyle = "#000";
+  ctx.lineWidth = 1;
+
+  ctx.beginPath();
+  ctx.moveTo(left, top);
+  ctx.lineTo(left, top + plotH);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(left + plotW, top);
+  ctx.lineTo(left + plotW, top + plotH);
+  ctx.stroke();
+
+  if (isTop) {
+    ctx.beginPath();
+    ctx.moveTo(left, top);
+    ctx.lineTo(left + plotW, top);
+    ctx.stroke();
+  }
+
+  if (isBottom) {
+    ctx.beginPath();
+    ctx.moveTo(left, top + plotH);
+    ctx.lineTo(left + plotW, top + plotH);
+    ctx.stroke();
+  }
+
+  /* グラフ線 */
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < tData.length; i++) {
+    const px = tToX(tData[i]);
+    const py = yToY(yData[i]);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  /* 左側ラベル */
+  ctx.fillStyle = color;
+  ctx.font = "16px sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, left - 10, top + plotH / 2);
+}
+
+
+</script>
+
+</body>
+</html>
